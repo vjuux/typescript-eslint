@@ -647,10 +647,43 @@ export default createRule<Options, MessageIds>({
       );
     }
 
+    // In an object whose contextual type is a union, a property's contextual
+    // type joins that property's types from every member of the union, so
+    // the value fitting it doesn't mean the object still fits one member.
+    function isPropertyOfUnionInProblematicContext(
+      node: TSESTree.TSAsExpression | TSESTree.TSTypeAssertion,
+    ): boolean {
+      const nodeTsNode = services.esTreeNodeToTSNodeMap.get(node);
+      const propContextualType = checker.getContextualType(nodeTsNode);
+      if (propContextualType == null) {
+        return true;
+      }
+      const nonNullableContextualType =
+        checker.getNonNullableType(propContextualType);
+      if (nonNullableContextualType.isUnion()) {
+        return true;
+      }
+      const uncastType = services.getTypeAtLocation(node.expression);
+      return !checker.isTypeAssignableTo(uncastType, nonNullableContextualType);
+    }
+
     function isPropertyInProblematicContext(
       node: TSESTree.TSAsExpression | TSESTree.TSTypeAssertion,
     ): boolean {
       const { parent } = node;
+      // A JSX attribute's value is a property of the element's props.
+      if (
+        parent.type === AST_NODE_TYPES.JSXExpressionContainer &&
+        parent.parent.type === AST_NODE_TYPES.JSXAttribute
+      ) {
+        const { attributes } = services.esTreeNodeToTSNodeMap.get(
+          parent.parent.parent,
+        );
+        return (
+          checker.getContextualType(attributes)?.isUnion() === true &&
+          isPropertyOfUnionInProblematicContext(node)
+        );
+      }
       if (parent.type !== AST_NODE_TYPES.Property || parent.value !== node) {
         return false;
       }
@@ -660,21 +693,7 @@ export default createRule<Options, MessageIds>({
       }
       const objectTsNode = services.esTreeNodeToTSNodeMap.get(objectExpr);
       if (checker.getContextualType(objectTsNode)?.isUnion()) {
-        const nodeTsNode = services.esTreeNodeToTSNodeMap.get(node);
-        const propContextualType = checker.getContextualType(nodeTsNode);
-        if (propContextualType == null) {
-          return true;
-        }
-        const nonNullableContextualType =
-          checker.getNonNullableType(propContextualType);
-        if (nonNullableContextualType.isUnion()) {
-          return true;
-        }
-        const uncastType = services.getTypeAtLocation(node.expression);
-        return !checker.isTypeAssignableTo(
-          uncastType,
-          nonNullableContextualType,
-        );
+        return isPropertyOfUnionInProblematicContext(node);
       }
       const objectParent = objectExpr.parent;
       return (
@@ -806,6 +825,7 @@ export default createRule<Options, MessageIds>({
       if (castIsAny) {
         return (
           node.parent.type === AST_NODE_TYPES.LogicalExpression ||
+          isPropertyInProblematicContext(node) ||
           isInGenericContext(node)
         );
       }

@@ -1238,6 +1238,51 @@ enum Color {
 declare const value: Color | 5;
 const other = value as number;
     `,
+    // https://github.com/typescript-eslint/typescript-eslint/issues/12277
+    `
+interface OptionsA {
+  foo: string;
+}
+interface OptionsB {
+  bar: number;
+}
+type AnyObject =
+  { type: 'a'; options?: OptionsA } | { type: 'b'; options?: OptionsB };
+
+declare const obj1: AnyObject;
+declare const obj2: AnyObject;
+declare function use(obj: AnyObject): void;
+
+if (obj1.type === obj2.type) {
+  use({ ...obj1, options: obj2.options as any });
+}
+    `,
+    `
+type Shape = { kind: 'a'; a: string } | { kind: 'b'; b: number };
+declare const key: string;
+declare const value: unknown;
+declare function draw(shape: Shape): void;
+draw({ kind: 'a', a: 'x', [key]: value as string });
+    `,
+    `
+declare const value: string;
+const options = { value: value as any } satisfies { value: string };
+    `,
+    {
+      code: `
+type Props =
+  { multiple?: false; value: string } | { multiple: true; value: string[] };
+
+declare function Select(props: Props): null;
+
+function render(args: Props) {
+  return (
+    <Select multiple={args.multiple as never} value={args.value as never} />
+  );
+}
+      `,
+      filename: 'react.tsx',
+    },
   ],
 
   invalid: [
@@ -4329,6 +4374,28 @@ const value = get<string>() as string;
       output: `
 declare function get<T>(): T;
 const value = get<string>();
+      `,
+    },
+    {
+      code: `
+declare const value: string;
+declare function Select(props: { value: string }): null;
+const select = <Select value={value as never} />;
+      `,
+      errors: [
+        {
+          column: 31,
+          endColumn: 45,
+          endLine: 4,
+          line: 4,
+          messageId: 'contextuallyUnnecessary',
+        },
+      ],
+      filename: 'react.tsx',
+      output: `
+declare const value: string;
+declare function Select(props: { value: string }): null;
+const select = <Select value={value} />;
       `,
     },
   ],
