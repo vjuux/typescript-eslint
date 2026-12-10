@@ -29,4 +29,14 @@ declare module 'typescript' {
      */
     isLiteral(): this is LiteralType;
   }
+
+  enum ObjectFlags {
+    // internal TS APIs
+
+    /**
+     * Set on the `any` that an array declared as `[]` evolves from.
+     * Its value differs between TypeScript versions, so it's read at runtime.
+     */
+    NonInferrableType,
+  }
 }

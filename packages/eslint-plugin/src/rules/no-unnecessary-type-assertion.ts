@@ -363,6 +363,18 @@ export default createRule<Options, MessageIds>({
       return typeContains(type, t => isTypeFlagSet(t, ts.TypeFlags.Any));
     }
 
+    // The `any` that `push` and `unshift` take on an array declared as `[]`,
+    // whose element type then comes from the values passed to them.
+    function isNonInferrableAnyType(type: ts.Type): boolean {
+      return (
+        isTypeFlagSet(type, ts.TypeFlags.Any) &&
+        tsutils.isObjectFlagSet(
+          type as ts.ObjectType,
+          ts.ObjectFlags.NonInferrableType,
+        )
+      );
+    }
+
     function containsTypeVariable(type: ts.Type): boolean {
       return typeContains(type, t =>
         isTypeFlagSet(t, ts.TypeFlags.TypeVariable | ts.TypeFlags.Index),
@@ -1051,7 +1063,12 @@ export default createRule<Options, MessageIds>({
             node.parent.arguments.includes(node);
 
           const anyInvolvedInContextualCheck = contextualTypeIsAny
-            ? isCallArgument && !containsAny(castType)
+            ? isCallArgument &&
+              !containsAny(castType) &&
+              // The assertion decides the evolving array's element type,
+              // unless the value widens to the same type without it.
+              (!isNonInferrableAnyType(contextualType) ||
+                checker.getBaseTypeOfLiteralType(uncastType) === castType)
             : !containsAny(contextualType);
 
           const isNullishLiteralToUnion =

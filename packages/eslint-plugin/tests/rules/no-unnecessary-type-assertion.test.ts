@@ -1238,6 +1238,22 @@ enum Color {
 declare const value: Color | 5;
 const other = value as number;
     `,
+    // https://github.com/typescript-eslint/typescript-eslint/issues/12268
+    `
+function foo() {
+  const arr = [];
+  arr.push({ x: 1 } as { x: number; y: number });
+  arr[0].y = 2;
+  return arr;
+}
+    `,
+    `
+function foo() {
+  const arr = [];
+  arr.unshift(1 as number | string);
+  return arr;
+}
+    `,
   ],
 
   invalid: [
@@ -4329,6 +4345,50 @@ const value = get<string>() as string;
       output: `
 declare function get<T>(): T;
 const value = get<string>();
+      `,
+    },
+    {
+      code: `
+function foo() {
+  const arr = [];
+  arr.push(1 as number);
+  return arr;
+}
+      `,
+      errors: [
+        {
+          column: 12,
+          endColumn: 23,
+          endLine: 4,
+          line: 4,
+          messageId: 'contextuallyUnnecessary',
+        },
+      ],
+      output: `
+function foo() {
+  const arr = [];
+  arr.push(1);
+  return arr;
+}
+      `,
+    },
+    {
+      code: `
+declare const arr: any[];
+arr.push({ x: 1 } as { x: number; y: number });
+      `,
+      errors: [
+        {
+          column: 10,
+          endColumn: 46,
+          endLine: 3,
+          line: 3,
+          messageId: 'contextuallyUnnecessary',
+        },
+      ],
+      output: `
+declare const arr: any[];
+arr.push({ x: 1 });
       `,
     },
   ],
